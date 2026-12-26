@@ -1,0 +1,2 @@
+self-hosted-runner:
+  labels: [beget-api-mcp-server-ci]

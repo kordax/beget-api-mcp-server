@@ -2,33 +2,41 @@ name: Security
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   security:
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ vars.USE_SELF_HOSTED == 'true' &&
+          github.repository_id == '1298648301' &&
+          github.actor == 'kordax' && github.triggering_actor == 'kordax' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    runs-on: beget-api-mcp-server-ci
+    timeout-minutes: 15
+    env:
+      GOMAXPROCS: "4"
+      GOMEMLIMIT: "900MiB"
+      GOFLAGS: "-p=2"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
         with:
-          go-version: "1.26.5"
-          cache: true
-      - uses: actions/cache@v6
-        id: security-tools
-        with:
-          path: ~/go/bin
-          key: ${{ runner.os }}-security-tools-govulncheck-1.6.0-gosec-2.27.1
-      - name: install security tools
-        if: steps.security-tools.outputs.cache-hit != 'true'
+          persist-credentials: false
+      - name: Verify modules
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
-          go install github.com/securego/gosec/v2/cmd/gosec@v2.27.1
-      - name: verify modules
-        run: go mod verify
-      - name: check vulnerabilities
+          set -euo pipefail
+          go mod download
+          go mod verify
+      - name: Check vulnerabilities
         run: govulncheck ./...
-      - name: analyze Go security
+      - name: Analyze Go security
         run: gosec -concurrency=1 ./...

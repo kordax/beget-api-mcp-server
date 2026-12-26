@@ -2,25 +2,34 @@ name: Gitleaks
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: gitleaks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gitleaks:
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ vars.USE_SELF_HOSTED == 'true' &&
+          github.repository_id == '1298648301' &&
+          github.actor == 'kordax' && github.triggering_actor == 'kordax' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    runs-on: beget-api-mcp-server-ci
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/cache@v6
-        id: gitleaks
-        with:
-          path: ~/go/bin/gitleaks
-          key: ${{ runner.os }}-gitleaks-8.30.1
-      - name: install Gitleaks
-        if: steps.gitleaks.outputs.cache-hit != 'true'
-        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
-      - name: detect committed secrets
-        run: $HOME/go/bin/gitleaks git --redact --no-banner
+          persist-credentials: false
+      - name: Detect committed secrets
+        run: |
+          set -euo pipefail
+          gitleaks git --redact --no-banner
+          gitleaks dir --redact --no-banner .

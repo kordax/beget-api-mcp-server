@@ -2,23 +2,43 @@ name: Tests
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ vars.USE_SELF_HOSTED == 'true' &&
+          github.repository_id == '1298648301' &&
+          github.actor == 'kordax' && github.triggering_actor == 'kordax' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    runs-on: beget-api-mcp-server-ci
+    timeout-minutes: 15
+    env:
+      GOMAXPROCS: "4"
+      GOMEMLIMIT: "900MiB"
+      GOFLAGS: "-p=2"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
         with:
-          go-version: "1.26.5"
-          cache: true
-      - name: verify formatting
+          persist-credentials: false
+      - name: Verify formatting
         run: test -z "$(gofmt -l .)"
-      - name: vet
+      - name: Download and verify modules
+        run: |
+          set -euo pipefail
+          go mod download
+          go mod verify
+      - name: Vet
         run: go vet ./...
-      - name: test
+      - name: Test
         run: go test -race ./...
